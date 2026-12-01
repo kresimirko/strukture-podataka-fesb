@@ -45,13 +45,14 @@ typedef struct _Receipt {
 // tj. već prima pointer
 int placeSortedRec(char*, PositionRec, PositionRec);
 int placeSortedArt(char*, PositionArt, PositionArt);
+int freeAll(PositionRec);
 int processReceipt(char*, PositionRec);
 int calculateStats(char*, char*, char*, float*, int*, PositionRec);
 int checkDateValidity(char*);
 
 int main()
 {
-    int status, totalQuantity;
+    int status, totalQuantity, returnCode = 0;
     float totalExpenses;
     char buf1[STRING_MAX], buf2[STRING_MAX], buf3[STRING_MAX];
     FILE* fp;
@@ -65,14 +66,18 @@ int main()
         return FOPEN_FAILED_CODE;
     }
 
-    // prolazimo kroz sve račune
-    // podržava whitespace
+    // prolazimo kroz sve račune, podržava whitespace
+    // ovdje počinje dinamička alokacija
     while (fgets(buf1, sizeof(buf1), fp))
     {
         // ovo briše newline iz fgets outputa
         buf1[strcspn(buf1, "\n")] = '\0';
         status = processReceipt(buf1, &headRec);
-        if (status) return status;
+        if (status)
+        {
+            returnCode = status;
+            break;
+        }
     }
 
     while (1)
@@ -86,8 +91,8 @@ int main()
         if (checkDateValidity(buf2))
         {
             fputs("Netocno upisan datum 1\n", stderr);
-            fclose(fp);
-            return PARSE_FAILED_CODE;
+            returnCode = PARSE_FAILED_CODE;
+            break;
         }
 
         printf("Upisite zavrsni datum (YYYY-MM-DD): ");
@@ -95,8 +100,8 @@ int main()
         if (checkDateValidity(buf3))
         {
             fputs("Netocno upisan datum 2\n", stderr);
-            fclose(fp);
-            return PARSE_FAILED_CODE;
+            returnCode = PARSE_FAILED_CODE;
+            break;
         }
 
         printf("Racunam...\n");
@@ -110,9 +115,10 @@ int main()
         }
     }
 
+    freeAll(&headRec);
     fclose(fp);
 
-    return 0;
+    return returnCode;
 }
 
 int processReceipt(char* filename, PositionRec head)
@@ -276,5 +282,31 @@ int checkDateValidity(char* toInspect)
         if (toInspect[i] < '0' || toInspect[i] > '9')
             return -1;
     }
+    return 0;
+}
+
+int freeAll(PositionRec p)
+{
+    PositionRec nextRec, head = p;
+    PositionArt nextArt, pa;
+
+    p = p->next; // ne možemo brisati rec head
+    
+    while (p != NULL)
+    {
+        pa = p->headArt;
+        while (pa != NULL)
+        {
+            nextArt = pa->next;
+            free(pa);
+            pa = nextArt;
+        }
+        nextRec = p->next;
+        free(p);
+        p = nextRec;
+    }
+
+    head->next = NULL;
+
     return 0;
 }
