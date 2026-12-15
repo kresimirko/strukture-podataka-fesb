@@ -73,7 +73,7 @@ int main()
     scanf("%d", &head.el);
 
     srand(time(NULL));
-    insertRand(&head);
+    status = insertRand(&head);
 
     puts(INTRO_MSG);
     while (i && !status)
@@ -170,7 +170,7 @@ int main()
                 printPostorder(&head, 0);
                 break;
             case 404: // level order
-                printLevelOrder(&head);
+                status = printLevelOrder(&head);
                 break;
             case 500: // ponovni prikaz poruke
                 puts(INTRO_MSG);
@@ -376,7 +376,8 @@ int printLevelOrder(Position p)
     // root ćemo samo isprintati i ništa nećemo alocirati
     printf("%d\n", p->el);
     
-    printLevelOrderPrepStacks(p, &mapHead, 0);
+    if (printLevelOrderPrepStacks(p, &mapHead, 0) == ALLOC_FAILED_CODE)
+        return ALLOC_FAILED_CODE;
     lmp = mapHead.next;
 
     // bit će ekstra newline ako piše lmp != NULL
