@@ -29,6 +29,20 @@ Za mijenjanje roota izbrisite sve pa ce Vas program pitati za novi root.\n\
 Vec je upisano 10 nasumicnih elemenata s vrijednostima od 1 do 20.\n\
 Ako ih zelite izbrisati, koristite 203."
 
+typedef struct _NumStack* PosStack;
+// zbog toga što je stog moramo proći kroz stablo s desna na lijevo
+typedef struct _NumStack {
+    int el;
+    PosStack next;
+} NumStack;
+
+typedef struct _LevelMap* PosMap;
+typedef struct _LevelMap { // nije baš nekakav map, ali eto
+    // broj razine ne treba jer brojanjem možemo znati razinu
+    PosStack levelStackHead;
+    PosMap next;
+} LevelMap;
+
 typedef struct _Tree* Position;
 typedef struct _Tree {
     int el;
@@ -46,7 +60,8 @@ Position findSpec(int, Position);
 int printInorder(Position, int);
 int printPreorder(Position, int);
 int printPostorder(Position, int);
-int printLevelOrder(Position, int);
+int printLevelOrder(Position);
+int printLevelOrderPrepStacks(Position, PosMap, int);
 
 int main()
 {
@@ -123,7 +138,7 @@ int main()
             case 203: // brisanje svih u stablu
                 eraseAllFrom(&head);
                 break;
-            case 301: // pronalazenje jednog
+            case 301: // pronalaženje jednog
                 printf("Unesite element: ");
                 scanf("%d", &j);
                 temp = findSpec(j, &head);
@@ -134,18 +149,19 @@ int main()
                 else
                     printf("ne postoji\n");
                 break;
-            case 302: // pronalazenje najmanjeg
+            case 302: // pronalaženje najmanjeg
                 temp = findMin(&head);
                 if (temp != NULL) // da bude NULL se ne bi trebalo nikad dogoditi...
                     printf("Najmanji element je \"%d\" na adresi \"0x%X\"\n", temp->el, temp);
                 break;
-            case 303: // pronalazenje najveceg
+            case 303: // pronalaženje najvećeg
                 temp = findMax(&head);
                 if (temp != NULL)
                     printf("Najveci element je \"%d\" na adresi \"0x%X\"\n", temp->el, temp);
                 break;
             case 401: // inorder
                 printInorder(&head, 0);
+                putchar('\n');
                 break;
             case 402: // preorder
                 printPreorder(&head, 0);
@@ -154,7 +170,7 @@ int main()
                 printPostorder(&head, 0);
                 break;
             case 404: // level order
-                printLevelOrder(&head, 0);
+                printLevelOrder(&head);
                 break;
             case 500: // ponovni prikaz poruke
                 puts(INTRO_MSG);
@@ -205,7 +221,7 @@ int insertRand(Position head)
         if (status == ALLOC_FAILED_CODE)
             return status;
 
-        // ponovno, ne želimo duplikate. ako nas svemir mrzi, vrtiti će se zauvijek
+        // ponovno, ne želimo duplikate. ako nas svemir mrzi, vrtit će se zauvijek
         if (temp == NULL)
             i--;
     }
@@ -291,10 +307,24 @@ Position findSpec(int el, Position p)
 
 int printInorder(Position p, int level)
 {
-    if (p == NULL) // opet, ne bi se trebalo dogoditi
+    if (p == NULL)
         return 0;
 
-    return 0; // todo
+    if (p->l != NULL)
+    {
+        printf("( ");
+        printInorder(p->l, level + 1);
+        printf(") ");
+    }
+    printf("%d ", p->el);
+    if (p->r != NULL)
+    {
+        printf("( ");
+        printInorder(p->r, level + 1);
+        printf(") ");
+    }
+
+    return 0;
 }
 
 int printPreorder(Position p, int level)
@@ -334,10 +364,105 @@ int printPostorder(Position p, int level)
     return 0;
 }
 
-int printLevelOrder(Position p, int level)
+int printLevelOrder(Position p)
 {
     if (p == NULL)
         return 0;
 
-    return 0; // todo
+    LevelMap mapHead = { 0 };
+    PosMap lmp, temp1; // lmp - level map pos
+    PosStack nsp, temp2; // nsp - num stack pos
+    
+    // root ćemo samo isprintati i ništa nećemo alocirati
+    printf("%d\n", p->el);
+    
+    printLevelOrderPrepStacks(p, &mapHead, 0);
+    lmp = mapHead.next;
+
+    // bit će ekstra newline ako piše lmp != NULL
+    // ...što znači da alociram višak, ali eto 
+    while (lmp->next != NULL)
+    {
+        nsp = lmp->levelStackHead->next;
+        while (nsp != NULL)
+        {
+            printf("%d ", nsp->el);
+            nsp = nsp->next;
+        }
+        putchar('\n');
+        lmp = lmp->next;
+    }
+
+    lmp = mapHead.next;
+    while (lmp != NULL)
+    {
+        nsp = lmp->levelStackHead;
+        while (nsp != NULL)
+        {
+            temp2 = nsp->next;
+            free(nsp);
+            nsp = temp2;
+        }
+        temp1 = lmp->next;
+        free(lmp);
+        lmp = temp1;
+    }
+
+    return 0;
+}
+
+int printLevelOrderPrepStacks(Position p, PosMap lmp, int level)
+{
+    int i;
+    Position curr;
+    PosMap levelMapHead = lmp;
+    PosStack temp;
+
+    // alociramo ekstra ako je potrebno, možda je druga instancija već stvorila razinu
+    for (i = 0; i <= level; i++)
+    {
+        if (lmp->next == NULL)
+        {
+            lmp->next = (PosMap)malloc(sizeof(LevelMap));
+            if (lmp->next == NULL)
+            {
+                perror(ALLOC_FAILED_MSG);
+                return ALLOC_FAILED_CODE;
+            }
+            lmp->next->levelStackHead = (PosStack)malloc(sizeof(NumStack));
+            if (lmp->next->levelStackHead == NULL)
+            {
+                perror(ALLOC_FAILED_MSG);
+                return ALLOC_FAILED_CODE;
+            }
+        }
+        lmp = lmp->next;
+    }
+    // lmp je sada na traženoj razini. dodajemo u stack, R -> L
+    for (i = 0; i < 2; i++)
+    {
+        if (i == 0) curr = p->r;
+        else curr = p->l;
+
+        if (curr == NULL)
+            continue;
+
+        temp = (PosStack)malloc(sizeof(NumStack));
+        if (temp == NULL)
+        {
+            perror(ALLOC_FAILED_MSG);
+            return ALLOC_FAILED_CODE;
+        }
+        temp->el = curr->el;
+        temp->next = lmp->levelStackHead->next;
+        lmp->levelStackHead->next = temp;
+    }
+
+    level++;
+    if (p->r != NULL)
+        printLevelOrderPrepStacks(p->r, levelMapHead, level);
+    if (p->l != NULL)
+        printLevelOrderPrepStacks(p->l, levelMapHead, level);
+
+    return 0;
 }
